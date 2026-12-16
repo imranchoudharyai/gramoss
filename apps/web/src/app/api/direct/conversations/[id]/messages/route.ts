@@ -4,6 +4,7 @@ import { prisma } from "@gramoss/db";
 import { sanitizePlainText, sendMessageSchema } from "@gramoss/shared";
 import { guardMutation, jsonError, parseBody } from "@/lib/api-helpers";
 import { hydrateMessages } from "@/lib/queries";
+import { publishUserEvent } from "@/lib/realtime";
 import { getAuthContext } from "@/lib/security/session";
 
 export async function GET(
@@ -79,6 +80,19 @@ export async function POST(
   ]);
 
   const [hydrated] = await hydrateMessages([message], guard.auth.user.id);
+  const peers = await prisma.conversationParticipant.findMany({
+    where: { conversationId, userId: { not: guard.auth.user.id } },
+    select: { userId: true },
+  });
+  await Promise.all(
+    peers.map((p) =>
+      publishUserEvent(p.userId, {
+        type: "dm",
+        conversationId,
+        messageId: message.id,
+      })
+    )
+  );
   return NextResponse.json({ message: hydrated }, { status: 201 });
 }
 
@@ -111,5 +125,19 @@ export async function PATCH(
   });
 
   if (updated.count === 0) return jsonError("Message not found", 404);
+  const peers = await prisma.conversationParticipant.findMany({
+    where: { conversationId, userId: { not: guard.auth.user.id } },
+    select: { userId: true },
+  });
+  await Promise.all(
+    peers.map((p) =>
+      publishUserEvent(p.userId, {
+        type: "dm_reaction",
+        conversationId,
+        messageId: parsed.data.messageId,
+        reaction: parsed.data.reaction,
+      })
+    )
+  );
   return NextResponse.json({ ok: true });
 }

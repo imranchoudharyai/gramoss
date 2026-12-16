@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { FollowStatus, prisma } from "@gramoss/db";
 import { guardMutation, jsonError, parseBody } from "@/lib/api-helpers";
-import { toUserSummary } from "@/lib/queries";
+import { emitNotification, toUserSummary } from "@/lib/queries";
 import { getAuthContext } from "@/lib/security/session";
 
 export async function GET(req: NextRequest) {
@@ -78,13 +78,11 @@ export async function POST(req: NextRequest) {
       },
       data: { status: FollowStatus.ACCEPTED },
     });
-    await prisma.notification.create({
-      data: {
-        recipientId: parsed.data.actorId,
-        actorId: guard.auth.user.id,
-        type: "FOLLOW_ACCEPTED",
-        message: "accepted your follow request.",
-      },
+    await emitNotification({
+      recipientId: parsed.data.actorId,
+      actorId: guard.auth.user.id,
+      type: "FOLLOW_ACCEPTED",
+      message: "accepted your follow request.",
     });
   } else {
     await prisma.follow.deleteMany({

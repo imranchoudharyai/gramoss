@@ -38,9 +38,23 @@ test.describe("GramOSS web end-to-end flows", () => {
     await page.goto("/direct/inbox");
     await expect(page.getByText("Playwright 24h note")).toBeVisible();
 
-    // 5. Verify Muted tab in Settings
+    // 5. Verify Muted & Close Friends tabs in Settings
     await page.goto("/accounts/edit?tab=muted");
     await expect(page.getByRole("heading", { name: "Muted accounts" })).toBeVisible();
+
+    await page.goto("/accounts/edit?tab=close-friends");
+    await expect(page.getByRole("heading", { name: "Close friends" })).toBeVisible();
+
+    // 6. Verify /p/[id] permalink route loads seeded/existing post cleanly
+    await page.goto("/explore");
+    const firstPostLink = page.locator('a[href^="/p/"]').first();
+    if ((await firstPostLink.count()) > 0) {
+      await firstPostLink.click();
+      await expect(page).toHaveURL(/\/p\/.+/);
+    } else {
+      await page.goto("/p/nonexistent-post-check");
+      await expect(page.getByText("Sorry, this post isn't available.")).toBeVisible();
+    }
   });
 
   test("explore and reels pages render without console/page errors", async ({ page }) => {

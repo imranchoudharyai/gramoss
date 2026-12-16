@@ -20,7 +20,7 @@ export async function GET(
 
   const isOwnProfile = viewerId === user.id;
 
-  const [blockRecord, followRecord, muteRecord, counts] = await Promise.all([
+  const [blockRecord, followRecord, muteRecord, closeFriendRecord, counts] = await Promise.all([
     viewerId && !isOwnProfile
       ? prisma.block.findFirst({
           where: {
@@ -43,6 +43,11 @@ export async function GET(
           where: { muterId_mutedId: { muterId: viewerId, mutedId: user.id } },
         })
       : Promise.resolve(null),
+    viewerId && !isOwnProfile
+      ? prisma.closeFriend.findUnique({
+          where: { ownerId_friendId: { ownerId: user.id, friendId: viewerId } },
+        })
+      : Promise.resolve(null),
     Promise.all([
       prisma.post.count({ where: { authorId: user.id } }),
       prisma.follow.count({ where: { followingId: user.id, status: FollowStatus.ACCEPTED } }),
@@ -58,6 +63,7 @@ export async function GET(
     isOwnProfile ||
     !user.isPrivate ||
     followRecord?.status === FollowStatus.ACCEPTED;
+  const canSeeCloseFriends = isOwnProfile || Boolean(closeFriendRecord);
 
   const [posts, savedPosts, repostRows, tagRows, activeStories, highlightRows, activeNote] =
     canViewContent
@@ -92,6 +98,7 @@ export async function GET(
             where: {
               authorId: user.id,
               expiresAt: { gt: new Date() },
+              ...(canSeeCloseFriends ? {} : { closeFriends: false }),
             },
             include: {
               views: viewerId ? { where: { viewerId }, select: { id: true } } : false,
@@ -140,23 +147,30 @@ export async function GET(
 
   const userSummary = toUserSummary(user, followRecord?.status ?? null);
 
-  const highlights = highlightRows.map((h) => ({
-    id: h.id,
-    title: h.title,
-    coverUrl: h.coverUrl ?? h.items[0]?.story.mediaUrl ?? null,
-    createdAt: h.createdAt.toISOString(),
-    stories: h.items.map((item) => ({
-      id: item.story.id,
-      mediaUrl: item.story.mediaUrl,
-      mediaType: item.story.mediaType,
-      caption: item.story.caption,
-      closeFriends: item.story.closeFriends,
-      createdAt: item.story.createdAt.toISOString(),
-      expiresAt: item.story.expiresAt.toISOString(),
-      isViewed: Boolean(item.story.views && item.story.views.length > 0),
-      viewsCount: item.story._count.views,
-    })),
-  }));
+  const highlights = highlightRows
+    .map((h) => {
+      const visibleItems = h.items.filter(
+        (item) => canSeeCloseFriends || !item.story.closeFriends
+      );
+      return {
+        id: h.id,
+        title: h.title,
+        coverUrl: h.coverUrl ?? visibleItems[0]?.story.mediaUrl ?? null,
+        createdAt: h.createdAt.toISOString(),
+        stories: visibleItems.map((item) => ({
+          id: item.story.id,
+          mediaUrl: item.story.mediaUrl,
+          mediaType: item.story.mediaType,
+          caption: item.story.caption,
+          closeFriends: item.story.closeFriends,
+          createdAt: item.story.createdAt.toISOString(),
+          expiresAt: item.story.expiresAt.toISOString(),
+          isViewed: Boolean(item.story.views && item.story.views.length > 0),
+          viewsCount: item.story._count.views,
+        })),
+      };
+    })
+    .filter((h) => h.stories.length > 0 || isOwnProfile);
 
   const noteDto = activeNote
     ? {

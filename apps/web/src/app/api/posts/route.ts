@@ -8,6 +8,7 @@ import {
 } from "@gramoss/shared";
 import { guardMutation, parseBody } from "@/lib/api-helpers";
 import { POST_INCLUDE, hydratePosts } from "@/lib/queries";
+import { publishUserEvent } from "@/lib/realtime";
 
 export async function POST(req: NextRequest) {
   const guard = await guardMutation(req, "write");
@@ -28,6 +29,8 @@ export async function POST(req: NextRequest) {
   )
     .filter(Boolean)
     .slice(0, 20);
+
+  let mentionRecipients: string[] = [];
 
   const post = await prisma.$transaction(async (tx) => {
     const created = await tx.post.create({
@@ -83,6 +86,7 @@ export async function POST(req: NextRequest) {
         });
         const notifyUsers = matchedUsers.filter((u) => u.id !== guard.auth.user.id);
         if (notifyUsers.length > 0) {
+          mentionRecipients = notifyUsers.map((u) => u.id);
           await tx.notification.createMany({
             data: notifyUsers.map((u) => ({
               recipientId: u.id,
@@ -100,5 +104,10 @@ export async function POST(req: NextRequest) {
   });
 
   const [hydrated] = await hydratePosts([post], guard.auth.user.id);
+  if (mentionRecipients.length > 0) {
+    await Promise.all(
+      mentionRecipients.map((uid) => publishUserEvent(uid, { type: "notification" }))
+    );
+  }
   return NextResponse.json({ post: hydrated }, { status: 201 });
 }

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@gramoss/db";
 import { createCommentSchema, sanitizePlainText } from "@gramoss/shared";
 import { guardMutation, jsonError, parseBody } from "@/lib/api-helpers";
-import { toUserSummary } from "@/lib/queries";
+import { emitNotification, toUserSummary } from "@/lib/queries";
 
 export async function GET(
   _req: NextRequest,
@@ -98,15 +98,13 @@ export async function POST(
   ]);
 
   if (post.authorId !== guard.auth.user.id) {
-    await prisma.notification.create({
-      data: {
-        recipientId: post.authorId,
-        actorId: guard.auth.user.id,
-        type: "COMMENT",
-        postId,
-        commentId: comment.id,
-        message: `commented: ${text.slice(0, 80)}`,
-      },
+    await emitNotification({
+      recipientId: post.authorId,
+      actorId: guard.auth.user.id,
+      type: "COMMENT",
+      postId,
+      commentId: comment.id,
+      message: `commented: ${text.slice(0, 80)}`,
     });
   }
 

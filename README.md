@@ -69,8 +69,21 @@ npm run dev:mobile
 npm run typecheck
 npm run lint
 npm run test
+npm run test:integration --workspace=@gramoss/web
+npm run test:e2e --workspace=@gramoss/web
 npm run build
 ```
+
+### 5. Self-Hosting & Production Deployment
+- **Object Storage (S3 / MinIO / R2)**: Set `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and optionally `S3_PUBLIC_URL` + `S3_REGION` (see `.env.example`). Requests are signed with AWS Signature V4. When omitted, uploads fall back to `apps/web/public/uploads/`.
+- **Docker Production Stack**:
+```bash
+# Push schema before first boot (with postgres running)
+npm run db:push
+# Build & launch web + postgres + redis + minio
+docker compose --profile app up -d --build
+```
+- **Real-Time Events**: Direct Messages and Notifications stream via Server-Sent Events (`/api/events`) using Redis pub/sub when `REDIS_URL` is configured, with automatic in-memory fallback.
 
 ## Contributing
 Please read [CONTRIBUTING.md](./CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) before opening a pull request.

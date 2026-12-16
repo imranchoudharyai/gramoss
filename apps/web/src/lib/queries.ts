@@ -1,5 +1,6 @@
-import { FollowStatus, Prisma, prisma } from "@gramoss/db";
+import { FollowStatus, NotificationType, Prisma, prisma } from "@gramoss/db";
 import type { MessageDTO, PostDTO, StoryGroupDTO, UserSummary } from "@gramoss/shared";
+import { publishUserEvent } from "./realtime";
 
 export const USER_SUMMARY_SELECT = {
   id: true,
@@ -71,6 +72,15 @@ export async function getAcceptedFollowingIds(viewerId?: string | null): Promise
     select: { followingId: true },
   });
   return new Set(rows.map((r) => r.followingId));
+}
+
+export async function getCloseFriendOwnerIds(viewerId?: string | null): Promise<Set<string>> {
+  if (!viewerId) return new Set();
+  const rows = await prisma.closeFriend.findMany({
+    where: { friendId: viewerId },
+    select: { ownerId: true },
+  });
+  return new Set(rows.map((r) => r.ownerId));
 }
 
 export async function hydratePosts(
@@ -148,9 +158,10 @@ export async function hydratePosts(
 }
 
 export async function getActiveStoryGroups(viewerId?: string | null): Promise<StoryGroupDTO[]> {
-  const [blocked, following, mutedStoryRows] = await Promise.all([
+  const [blocked, following, closeFriendOwners, mutedStoryRows] = await Promise.all([
     getBlockedUserIds(viewerId),
     getAcceptedFollowingIds(viewerId),
+    getCloseFriendOwnerIds(viewerId),
     viewerId
       ? prisma.mute.findMany({
           where: { muterId: viewerId, muteStory: true },
@@ -164,14 +175,29 @@ export async function getActiveStoryGroups(viewerId?: string | null): Promise<St
     where: {
       expiresAt: { gt: new Date() },
       authorId: { notIn: Array.from(excluded) },
-      OR: [
-        { author: { isPrivate: false } },
-        ...(viewerId
-          ? [
-              { authorId: viewerId },
-              { authorId: { in: Array.from(following) } },
-            ]
-          : []),
+      AND: [
+        {
+          OR: [
+            { author: { isPrivate: false } },
+            ...(viewerId
+              ? [
+                  { authorId: viewerId },
+                  { authorId: { in: Array.from(following) } },
+                ]
+              : []),
+          ],
+        },
+        {
+          OR: [
+            { closeFriends: false },
+            ...(viewerId
+              ? [
+                  { authorId: viewerId },
+                  { authorId: { in: Array.from(closeFriendOwners) } },
+                ]
+              : []),
+          ],
+        },
       ],
     },
     include: {
@@ -264,4 +290,17 @@ export async function hydrateMessages(
     reaction: m.reaction,
     createdAt: m.createdAt.toISOString(),
   }));
+}
+
+export async function emitNotification(data: {
+  recipientId: string;
+  actorId: string;
+  type: NotificationType;
+  postId?: string;
+  commentId?: string;
+  message: string;
+}) {
+  const created = await prisma.notification.create({ data });
+  await publishUserEvent(data.recipientId, { type: "notification" });
+  return created;
 }

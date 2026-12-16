@@ -10,7 +10,7 @@ import { StoryRingAvatar } from "../feed/StoryRingAvatar";
 type NotifFilter = "all" | "follows" | "comments" | "likes";
 
 export function NotificationsDrawer() {
-  const { activeDrawer, setActiveDrawer, user } = useApp();
+  const { activeDrawer, setActiveDrawer, user, unreadNotifications } = useApp();
   const [items, setItems] = useState<NotificationDTO[]>([]);
   const [filter, setFilter] = useState<NotifFilter>("all");
   const [loading, setLoading] = useState(false);
@@ -33,7 +33,7 @@ export function NotificationsDrawer() {
     if (activeDrawer === "notifications") {
       void loadNotifications();
     }
-  }, [activeDrawer, loadNotifications]);
+  }, [activeDrawer, unreadNotifications, loadNotifications]);
 
   if (activeDrawer !== "notifications") return null;
 

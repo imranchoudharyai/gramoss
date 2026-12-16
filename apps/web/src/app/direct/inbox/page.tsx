@@ -29,7 +29,7 @@ import { StoryRingAvatar } from "@/components/feed/StoryRingAvatar";
 import { MessengerIcon, VerifiedBadge } from "@/components/icons/InstagramIcons";
 
 export default function DirectInboxPage() {
-  const { user, setActivePostModal } = useApp();
+  const { user, setActivePostModal, dmEventVersion, lastDmConversationId } = useApp();
   const [conversations, setConversations] = useState<ConversationDTO[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageDTO[]>([]);
@@ -98,7 +98,7 @@ export default function DirectInboxPage() {
         }
       });
 
-    const interval = setInterval(() => {
+    const syncThread = () => {
       const after = latestMessageTimeRef.current;
       const qs = after ? `?after=${encodeURIComponent(after)}` : "";
       void fetch(`/api/direct/conversations/${activeId}/messages${qs}`, {
@@ -115,13 +115,29 @@ export default function DirectInboxPage() {
           void loadConversations();
         })
         .catch(() => {});
-    }, 2500);
+    };
+
+    const interval = setInterval(syncThread, 15_000);
 
     return () => {
       cancelled = true;
       clearInterval(interval);
     };
   }, [activeId, user, loadConversations]);
+
+  useEffect(() => {
+    if (!user || dmEventVersion === 0) return;
+    void loadConversations();
+    if (!activeId || (lastDmConversationId && lastDmConversationId !== activeId)) return;
+    void fetch(`/api/direct/conversations/${activeId}/messages`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { messages?: MessageDTO[] } | null) => {
+        if (data?.messages) setMessages(data.messages);
+      })
+      .catch(() => {});
+  }, [dmEventVersion, lastDmConversationId, activeId, user, loadConversations]);
 
   if (!user) {
     return (

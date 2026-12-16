@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { getS3Config, uploadBufferToS3 } from "./s3";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -76,6 +77,15 @@ export async function saveValidatedUpload(file: File): Promise<{
   }
 
   const filename = `${crypto.randomUUID()}.${inspected.extension}`;
+
+  if (getS3Config()) {
+    const url = await uploadBufferToS3(filename, buffer, inspected.mimeType);
+    return {
+      url,
+      mediaType: inspected.mediaType,
+    };
+  }
+
   const uploadsDir = path.join(process.cwd(), "public", "uploads");
   await fs.mkdir(uploadsDir, { recursive: true });
   await fs.writeFile(path.join(uploadsDir, filename), buffer);

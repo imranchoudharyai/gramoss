@@ -30,6 +30,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
   transpilePackages: ["@gramoss/shared", "@gramoss/db"],
   images: {
     remotePatterns: [

@@ -218,5 +218,63 @@ describe("GramOSS API integration suite", () => {
     assert.equal(afterPoll.status, 200);
     assert.equal(afterPoll.data.messages.length, 1);
     assert.equal(afterPoll.data.messages[0]?.id, followUpMsg.data.message.id);
+
+    // 9. Close Friends story filtering
+    const cfStoryRes = await apiJson<{ story: { id: string } }>("/api/stories", {
+      method: "POST",
+      token: userA.token,
+      body: JSON.stringify({
+        mediaUrl: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=800",
+        mediaType: "IMAGE",
+        caption: "CF Secret",
+        closeFriends: true,
+      }),
+    });
+    assert.equal(cfStoryRes.status, 201);
+
+    const storiesBeforeCf = await apiJson<{
+      stories: Array<{ author: { username: string }; stories: Array<{ id: string }> }>;
+    }>("/api/stories", { token: userB.token });
+    const aGroupBefore = storiesBeforeCf.data.stories.find(
+      (g) => g.author.username === userA.username
+    );
+    assert.equal(
+      aGroupBefore?.stories.some((s) => s.id === cfStoryRes.data.story.id) ?? false,
+      false,
+      "Non-close-friend should not see closeFriends story"
+    );
+
+    const addCf = await apiJson<{ isCloseFriend: boolean }>(
+      `/api/users/${userB.username}/close-friend`,
+      { method: "POST", token: userA.token }
+    );
+    assert.equal(addCf.status, 200);
+    assert.equal(addCf.data.isCloseFriend, true);
+
+    const storiesAfterCf = await apiJson<{
+      stories: Array<{ author: { username: string }; stories: Array<{ id: string }> }>;
+    }>("/api/stories", { token: userB.token });
+    const aGroupAfter = storiesAfterCf.data.stories.find(
+      (g) => g.author.username === userA.username
+    );
+    assert.equal(
+      aGroupAfter?.stories.some((s) => s.id === cfStoryRes.data.story.id) ?? false,
+      true,
+      "Close friend should see closeFriends story"
+    );
+
+    // 10. SSE /api/events stream handshake
+    const controller = new AbortController();
+    const sseRes = await fetch(`${BASE}/api/events`, {
+      headers: { Authorization: `Bearer ${userA.token}` },
+      signal: controller.signal,
+    });
+    assert.equal(sseRes.status, 200);
+    assert.match(sseRes.headers.get("content-type") || "", /text\/event-stream/);
+    const reader = sseRes.body?.getReader();
+    const firstChunk = await reader?.read();
+    const decoded = new TextDecoder().decode(firstChunk?.value);
+    assert.match(decoded, /event: ready/);
+    controller.abort();
   });
 });

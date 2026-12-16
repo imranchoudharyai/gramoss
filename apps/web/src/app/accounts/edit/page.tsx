@@ -12,6 +12,7 @@ import {
   Search,
   ShieldCheck,
   Smartphone,
+  Star,
   Sun,
   User as UserIcon,
   VolumeX,
@@ -23,6 +24,7 @@ import { StoryRingAvatar } from "@/components/feed/StoryRingAvatar";
 type SettingsTab =
   | "profile"
   | "privacy"
+  | "close-friends"
   | "blocked"
   | "muted"
   | "security"
@@ -94,6 +96,9 @@ function SettingsContent() {
   const [auditLogs, setAuditLogs] = useState<AuditLogDTO[]>([]);
   const [blockedUsers, setBlockedUsers] = useState<UserSummary[]>([]);
   const [mutedUsers, setMutedUsers] = useState<UserSummary[]>([]);
+  const [closeFriends, setCloseFriends] = useState<UserSummary[]>([]);
+  const [cfCandidates, setCfCandidates] = useState<UserSummary[]>([]);
+  const [cfInput, setCfInput] = useState("");
 
   useEffect(() => {
     if (user) {
@@ -107,11 +112,12 @@ function SettingsContent() {
 
   const loadSecurityLists = useCallback(async () => {
     if (!user) return;
-    const [sessRes, auditRes, blockRes, muteRes] = await Promise.all([
+    const [sessRes, auditRes, blockRes, muteRes, cfRes] = await Promise.all([
       fetch("/api/auth/sessions", { cache: "no-store" }),
       fetch("/api/auth/audit-logs", { cache: "no-store" }),
       fetch("/api/users/blocked", { cache: "no-store" }),
       fetch("/api/users/muted", { cache: "no-store" }),
+      fetch("/api/users/close-friends", { cache: "no-store" }),
     ]);
     if (sessRes.ok) {
       const s = (await sessRes.json()) as { sessions: SessionDTO[] };
@@ -129,10 +135,24 @@ function SettingsContent() {
       const m = (await muteRes.json()) as { mutedUsers: UserSummary[] };
       setMutedUsers(m.mutedUsers);
     }
+    if (cfRes.ok) {
+      const cf = (await cfRes.json()) as {
+        closeFriends: UserSummary[];
+        candidates: UserSummary[];
+      };
+      setCloseFriends(cf.closeFriends ?? []);
+      setCfCandidates(cf.candidates ?? []);
+    }
   }, [user]);
 
   useEffect(() => {
-    if (tab === "sessions" || tab === "audit" || tab === "blocked" || tab === "muted") {
+    if (
+      tab === "sessions" ||
+      tab === "audit" ||
+      tab === "blocked" ||
+      tab === "muted" ||
+      tab === "close-friends"
+    ) {
       void loadSecurityLists();
     }
   }, [tab, loadSecurityLists]);
@@ -319,6 +339,22 @@ function SettingsContent() {
     void loadSecurityLists();
   };
 
+  const toggleCloseFriend = async (targetUsername: string) => {
+    setErrorMsg(null);
+    const clean = targetUsername.trim().replace(/^@/, "");
+    if (!clean) return;
+    const res = await fetch(`/api/users/${encodeURIComponent(clean)}/close-friend`, {
+      method: "POST",
+    });
+    if (!res.ok) {
+      const data = (await res.json()) as { error?: string };
+      setErrorMsg(data.error || "Could not update Close Friends");
+      return;
+    }
+    setCfInput("");
+    void loadSecurityLists();
+  };
+
   const navSections: Array<{
     heading: string;
     items: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }>;
@@ -333,6 +369,7 @@ function SettingsContent() {
       heading: "Who can see your content",
       items: [
         { id: "privacy", label: "Account privacy", icon: <Lock className="h-5 w-5" /> },
+        { id: "close-friends", label: "Close friends", icon: <Star className="h-5 w-5" /> },
         { id: "blocked", label: "Blocked", icon: <Ban className="h-5 w-5" /> },
         { id: "muted", label: "Muted", icon: <VolumeX className="h-5 w-5" /> },
       ],
@@ -614,6 +651,111 @@ function SettingsContent() {
                 Save privacy settings
               </button>
             </form>
+          )}
+
+          {tab === "close-friends" && (
+            <div className="space-y-4">
+              <h2 className="text-[20px] font-bold leading-[25px]">Close friends</h2>
+              <p className="text-[14px] leading-[18px] text-[var(--ig-text-secondary)]">
+                Only people on this list can view your Close Friends stories and highlights.
+              </p>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void toggleCloseFriend(cfInput);
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={cfInput}
+                  onChange={(e) => setCfInput(e.target.value)}
+                  placeholder="Add by username..."
+                  className="h-[44px] flex-1 rounded-[12px] border bg-transparent px-4 text-sm focus:outline-none"
+                  style={{ borderColor: "var(--ig-border-light)" }}
+                />
+                <button
+                  type="submit"
+                  className="ig-btn-primary h-[44px] rounded-[12px] px-5 text-sm font-semibold"
+                >
+                  Add
+                </button>
+              </form>
+
+              {closeFriends.length === 0 ? (
+                <p className="text-[14px] leading-[18px] text-[var(--ig-text-secondary)]">
+                  No Close Friends added yet.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {closeFriends.map((cf) => (
+                    <div
+                      key={cf.id}
+                      className="flex items-center justify-between rounded-[12px] border p-3.5"
+                      style={{ borderColor: "var(--ig-border-light)" }}
+                    >
+                      <Link href={`/${cf.username}`} className="flex items-center gap-3">
+                        <StoryRingAvatar
+                          src={cf.avatarUrl}
+                          username={cf.username}
+                          size={44}
+                        />
+                        <div className="leading-[18px]">
+                          <div className="text-[14px] font-semibold">{cf.username}</div>
+                          <div className="text-[12px] text-[var(--ig-text-secondary)]">
+                            {cf.displayName}
+                          </div>
+                        </div>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => void toggleCloseFriend(cf.username)}
+                        className="ig-btn-secondary h-[32px] rounded-[8px] px-4 text-[14px] font-semibold leading-[18px]"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {cfCandidates.length > 0 && (
+                <div className="pt-2 space-y-2.5">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-[var(--ig-text-secondary)]">
+                    Suggestions
+                  </div>
+                  {cfCandidates.map((cand) => (
+                    <div
+                      key={cand.id}
+                      className="flex items-center justify-between rounded-[12px] border p-3.5"
+                      style={{ borderColor: "var(--ig-border-light)" }}
+                    >
+                      <Link href={`/${cand.username}`} className="flex items-center gap-3">
+                        <StoryRingAvatar
+                          src={cand.avatarUrl}
+                          username={cand.username}
+                          size={44}
+                        />
+                        <div className="leading-[18px]">
+                          <div className="text-[14px] font-semibold">{cand.username}</div>
+                          <div className="text-[12px] text-[var(--ig-text-secondary)]">
+                            {cand.displayName}
+                          </div>
+                        </div>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => void toggleCloseFriend(cand.username)}
+                        className="ig-btn-primary h-[32px] rounded-[8px] px-4 text-[14px] font-semibold leading-[18px]"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
           {tab === "blocked" && (
