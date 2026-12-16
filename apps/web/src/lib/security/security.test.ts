@@ -13,6 +13,7 @@ import {
 } from "./crypto";
 import { inspectMagicBytes } from "./upload";
 import { checkRateLimit } from "./rate-limit";
+import { getS3Config, signS3PutRequest } from "./s3";
 
 describe("Security Crypto & TOTP", () => {
   it("hashes and verifies passwords with timing-safe comparison", () => {
@@ -69,5 +70,31 @@ describe("Upload Magic Bytes & Rate Limit", () => {
     assert.equal(r1.allowed, true);
     assert.equal(r2.allowed, true);
     assert.equal(r3.allowed, false);
+  });
+
+  it("signs deterministic AWS SigV4 PUT requests for S3/MinIO", () => {
+    assert.equal(getS3Config({}), null);
+    const config = getS3Config({
+      S3_ENDPOINT: "http://localhost:9000",
+      S3_BUCKET: "gramoss-media",
+      S3_ACCESS_KEY: "minioadmin",
+      S3_SECRET_KEY: "minioadmin",
+      S3_REGION: "us-east-1",
+    });
+    assert.ok(config);
+
+    const signed = signS3PutRequest({
+      config,
+      key: "sample.png",
+      body: Buffer.from("hello-gramoss"),
+      contentType: "image/png",
+      now: new Date("2026-12-01T00:00:00.000Z"),
+    });
+    assert.equal(signed.url, "http://localhost:9000/gramoss-media/sample.png");
+    assert.equal(signed.headers["x-amz-date"], "20261201T000000Z");
+    assert.match(
+      signed.headers.Authorization ?? "",
+      /^AWS4-HMAC-SHA256 Credential=minioadmin\/20261201\/us-east-1\/s3\/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/
+    );
   });
 });

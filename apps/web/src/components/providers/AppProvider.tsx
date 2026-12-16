@@ -43,6 +43,8 @@ interface AppContextValue {
   bumpFeedVersion: () => void;
   unreadNotifications: number;
   refreshUnreadNotifications: () => Promise<void>;
+  dmEventVersion: number;
+  lastDmConversationId: string | null;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -61,6 +63,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   } | null>(null);
   const [feedVersion, setFeedVersion] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [dmEventVersion, setDmEventVersion] = useState(0);
+  const [lastDmConversationId, setLastDmConversationId] = useState<string | null>(null);
 
   useEffect(() => {
     const stored = window.localStorage.getItem("gramoss-theme");
@@ -122,6 +126,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void refreshUser();
   }, [refreshUser]);
 
+  useEffect(() => {
+    if (!user || typeof EventSource === "undefined") return;
+    const source = new EventSource("/api/events");
+    const onMessage = (event: MessageEvent<string>) => {
+      try {
+        const parsed = JSON.parse(event.data) as {
+          type?: string;
+          conversationId?: string;
+        };
+        if (parsed.type === "notification") {
+          void refreshUnreadNotifications();
+        } else if (parsed.type === "dm" || parsed.type === "dm_reaction") {
+          setLastDmConversationId(parsed.conversationId ?? null);
+          setDmEventVersion((v) => v + 1);
+        }
+      } catch {
+        // ignore invalid event payload
+      }
+    };
+    source.addEventListener("message", onMessage);
+    return () => {
+      source.removeEventListener("message", onMessage);
+      source.close();
+    };
+  }, [user, refreshUnreadNotifications]);
+
   const openCreateModal = useCallback((target: PublishTarget = "POST") => {
     setCreateTarget(target);
     setCreateModalOpen(true);
@@ -160,6 +190,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         bumpFeedVersion,
         unreadNotifications,
         refreshUnreadNotifications,
+        dmEventVersion,
+        lastDmConversationId,
       }}
     >
       {children}

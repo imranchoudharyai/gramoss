@@ -478,22 +478,19 @@ export function PostCard({
                 Report
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setMenuOpen(false);
-                setActivePostModal(post);
-              }}
-              className="w-full border-b py-3.5"
+            <Link
+              href={`/p/${post.id}`}
+              onClick={() => setMenuOpen(false)}
+              className="block w-full border-b py-3.5"
               style={{ borderColor: "var(--ig-border)" }}
             >
               Go to post
-            </button>
+            </Link>
             <button
               type="button"
               onClick={() => {
                 void navigator.clipboard?.writeText(
-                  `${window.location.origin}/${post.author.username}`
+                  `${window.location.origin}/p/${post.id}`
                 );
                 setMenuOpen(false);
               }}

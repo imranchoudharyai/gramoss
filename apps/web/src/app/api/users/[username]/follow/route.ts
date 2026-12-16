@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FollowStatus, prisma } from "@gramoss/db";
 import { guardMutation, jsonError } from "@/lib/api-helpers";
+import { emitNotification } from "@/lib/queries";
 
 export async function POST(
   req: NextRequest,
@@ -51,16 +52,14 @@ export async function POST(
     },
   });
 
-  await prisma.notification.create({
-    data: {
-      recipientId: target.id,
-      actorId: guard.auth.user.id,
-      type: status === FollowStatus.PENDING ? "FOLLOW_REQUEST" : "FOLLOW",
-      message:
-        status === FollowStatus.PENDING
-          ? "requested to follow you."
-          : "started following you.",
-    },
+  await emitNotification({
+    recipientId: target.id,
+    actorId: guard.auth.user.id,
+    type: status === FollowStatus.PENDING ? "FOLLOW_REQUEST" : "FOLLOW",
+    message:
+      status === FollowStatus.PENDING
+        ? "requested to follow you."
+        : "started following you.",
   });
 
   return NextResponse.json({

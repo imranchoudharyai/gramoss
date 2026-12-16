@@ -1,0 +1,14 @@
+node_modules
+.next
+dist
+.git
+.env
+.env.local
+apps/web/.env
+packages/db/.env
+apps/web/test-results
+apps/web/playwright-report
+apps/web/public/uploads/*
+!apps/web/public/uploads/.gitkeep
+*.tsbuildinfo
+.DS_Store

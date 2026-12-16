@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@gramoss/db";
 import { guardMutation, jsonError } from "@/lib/api-helpers";
+import { emitNotification } from "@/lib/queries";
 
 export async function POST(
   req: NextRequest,
@@ -47,14 +48,12 @@ export async function POST(
   ]);
 
   if (post.authorId !== userId) {
-    await prisma.notification.create({
-      data: {
-        recipientId: post.authorId,
-        actorId: userId,
-        type: "REPOST",
-        postId,
-        message: "reposted your post.",
-      },
+    await emitNotification({
+      recipientId: post.authorId,
+      actorId: userId,
+      type: "REPOST",
+      postId,
+      message: "reposted your post.",
     });
   }
 

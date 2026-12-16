@@ -85,7 +85,7 @@ export function SharePostModal({
 
   const copyLink = () => {
     void navigator.clipboard?.writeText(
-      `${window.location.origin}/${post.author.username}`
+      `${window.location.origin}/p/${post.id}`
     );
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
